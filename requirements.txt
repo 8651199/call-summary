@@ -1,6 +1,6 @@
 # 설치파일(exe)에 함께 묶이는 부품 - 버전을 고정해 두면 매번 같은 결과로 만들어져요
 faster-whisper==1.2.1
 ctranslate2==4.9.1
-av<15
+av  # 최신 버전 (core.py 의 _patch_av 가 바뀐 옵션을 보정)
 pystray
 pillow
