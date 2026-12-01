@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+build/
+dist/
+installer_output/
+installer/Korean.isl
+*.spec
+.venv/
+결과/
+중요통화보관/
+설정.json

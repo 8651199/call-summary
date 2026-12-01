@@ -1,0 +1,152 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>통화 요약</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;background:#f4f5f7;color:#222;display:flex;height:100vh;font-size:14px}
+nav{width:270px;background:#fff;border-right:1px solid #e3e5e8;display:flex;flex-direction:column}
+nav h1{font-size:16px;padding:16px 16px 4px;margin:0}
+nav .upd{font-size:11px;color:#999;padding:0 16px 10px}
+.tabs{display:flex;margin:0 12px;background:#f0f1f3;border-radius:8px;padding:3px}
+.tabs button{flex:1;border:0;background:none;padding:7px 0;border-radius:6px;cursor:pointer;font:inherit;color:#555}
+.tabs button.on{background:#fff;color:#111;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+nav input{margin:10px 12px;padding:8px;border:1px solid #ddd;border-radius:6px;font:inherit}
+#list{overflow:auto;flex:1}
+#list a{display:flex;justify-content:space-between;align-items:center;padding:9px 16px;text-decoration:none;color:#222;border-left:3px solid transparent;cursor:pointer}
+#list a small{display:block;font-size:12px;color:#888;margin-top:2px}
+#list a.on{background:#eef3ff;border-left-color:#3b6df0}
+#list .dot{font-size:11px;padding:2px 6px;border-radius:10px;background:#fde8e8;color:#c0392b;white-space:nowrap}
+main{flex:1;overflow:auto;padding:20px 28px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:10px 12px;margin-bottom:14px;position:sticky;top:0;z-index:2}
+.bar select,.bar input[type=search]{padding:6px 8px;border:1px solid #ddd;border-radius:6px;font:inherit;background:#fff}
+.bar input[type=search]{flex:1;min-width:160px}
+.bar label{display:flex;align-items:center;gap:4px;color:#444;white-space:nowrap}
+.bar .reset{border:0;background:none;color:#3b6df0;cursor:pointer;font:inherit}
+h2{margin:6px 0 12px;font-size:20px}
+.cnt{color:#888;font-size:13px;font-weight:normal;margin-left:6px}
+.grp{font-size:13px;color:#666;font-weight:600;margin:18px 0 8px}
+article{background:#fff;border:1px solid #e3e5e8;border-radius:10px;padding:16px 18px;margin-bottom:12px;max-width:980px}
+article.i5{border-left:4px solid #e74c3c}article.i4{border-left:4px solid #f39c12}
+article header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:13px;color:#666}
+article header .who{font-weight:600;color:#3b6df0;cursor:pointer}
+.stars{color:#f5a623;letter-spacing:1px;cursor:help}.stars i{color:#ddd;font-style:normal}
+.pin{margin-left:auto;border:1px solid #ddd;background:#fff;border-radius:14px;padding:3px 10px;font:inherit;font-size:12px;color:#555;cursor:pointer;white-space:nowrap}
+.pin.on{background:#fff4c2;border-color:#f0c419;color:#7a5b00;font-weight:600}
+.pin[disabled]{cursor:default}
+.pin small{font-weight:normal;color:#8a7a3a}
+article.kept{box-shadow:0 0 0 2px #f0c419 inset}
+.one{font-size:15px;font-weight:600;margin:8px 0 10px;line-height:1.5}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.blk{background:#fafbfc;border-radius:8px;padding:6px 12px}.blk.todo{background:#fff7e6}
+.blk h4{margin:4px 0;font-size:12px;color:#666}
+.blk ul{margin:4px 0;padding-left:18px;line-height:1.55}
+details{margin-top:8px;font-size:13px}
+pre{white-space:pre-wrap;background:#f7f7f7;padding:10px;border-radius:6px;max-height:400px;overflow:auto;font-family:inherit}
+mark{background:#fff3a0;padding:0}
+.empty{color:#888;padding:40px 0;text-align:center}
+@media(max-width:760px){body{flex-direction:column;height:auto}nav{width:100%;max-height:45vh}main{padding:12px}.grid{grid-template-columns:1fr}}
+</style></head><body>
+<nav>
+  <h1>통화 요약</h1><div class="upd">마지막 정리 <?= updated ?></div>
+  <div class="tabs"><button data-m="person">사람별</button><button data-m="date">날짜별</button><button data-m="all">전체</button></div>
+  <input id="lq" type="search" placeholder="목록에서 찾기">
+  <div id="list"></div>
+</nav>
+<main>
+  <div class="bar">
+    <input id="q" type="search" placeholder="내용 검색 (예: 견적, 시공, 금액)">
+    <select id="period"><option value="0">전체 기간</option><option value="1">오늘</option><option value="7">최근 7일</option><option value="30">최근 30일</option><option value="90">최근 3개월</option></select>
+    <select id="imp"><option value="1">중요도 전체</option><option value="3">★3 이상</option><option value="4">★4 이상</option><option value="5">★5만</option></select>
+    <label><input type="checkbox" id="todo"> 할 일 있는 통화만</label>
+    <label><input type="checkbox" id="kept"> 📌 보관한 통화만</label>
+    <select id="sort"><option value="new">최신순</option><option value="old">오래된순</option><option value="imp">중요도순</option><option value="len">통화 길이순</option></select>
+    <button class="reset" id="reset">초기화</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+const P=<?!= data ?>;const D=P.calls||[];
+let K=new Set(<?!= keep ?>);
+const CAN_PIN=typeof google!=='undefined'&&google.script&&google.script.run;
+const $=id=>document.getElementById(id);
+const st={mode:'person',sel:'',q:'',period:'0',imp:'1',todo:false,kept:false,sort:'new'};
+try{Object.assign(st,JSON.parse(localStorage.getItem('callview')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('callview',JSON.stringify(st))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hl=s=>{s=esc(s);if(!st.q)return s;const k=esc(st.q).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');return s.replace(new RegExp(k,'gi'),m=>'<mark>'+m+'</mark>')};
+const dur=n=>n>=60?Math.floor(n/60)+'분 '+(n%60)+'초':n+'초';
+const day=dt=>dt.slice(0,10);
+const WD='일월화수목금토';
+const dayLabel=d=>{if(!d)return '날짜 없음';const t=new Date(d+'T00:00');const today=new Date();today.setHours(0,0,0,0);
+  const diff=Math.round((today-t)/864e5);const base=d.slice(5).replace('-','월 ')+'일 ('+WD[t.getDay()]+')';
+  return diff===0?'오늘 · '+base:diff===1?'어제 · '+base:d.slice(0,4)+'년 '+base};
+const stars=(n,why)=>'<span class="stars" title="'+esc(why||'')+'">'+'★'.repeat(n)+'<i>'+'★'.repeat(5-n)+'</i></span>';
+
+function filtered(){
+  const q=st.q.trim().toLowerCase(),now=new Date();now.setHours(0,0,0,0);
+  return D.filter(c=>{
+    if(c.imp<+st.imp)return false;
+    if(st.todo&&!c.todo.length)return false;
+    if(st.kept&&!K.has(c.id))return false;
+    if(+st.period){const t=new Date(day(c.dt)+'T00:00');if(isNaN(t)||(now-t)/864e5>=+st.period)return false}
+    if(q){const hay=[c.p,c.one,...c.main,...c.me,...c.you,...c.todo,...c.num,c.tr].join(' ').toLowerCase();if(!hay.includes(q))return false}
+    return true});
+}
+function sorted(a){
+  const f={new:(x,y)=>y.dt.localeCompare(x.dt),old:(x,y)=>x.dt.localeCompare(y.dt),
+    imp:(x,y)=>y.imp-x.imp||y.dt.localeCompare(x.dt),len:(x,y)=>y.dur-x.dur};
+  return a.slice().sort(f[st.sort]);
+}
+function card(c){
+  const blk=(t,arr,cls)=>arr.length?'<div class="blk'+(cls||'')+'"><h4>'+t+'</h4><ul>'+arr.map(x=>'<li>'+hl(x)+'</li>').join('')+'</ul></div>':'';
+  const on=K.has(c.id);
+  const pin=(CAN_PIN||on)?'<button class="pin'+(on?' on':'')+'" data-id="'+esc(c.id)+'"'+(CAN_PIN?'':' disabled')+'>📌 '+(on?'보관됨'+(c.ar?' <small>· PC 저장</small>':''):'중요 보관')+'</button>':'';
+  return '<article class="i'+c.imp+(on?' kept':'')+'"><header><span class="who" data-p="'+esc(c.p)+'">'+esc(c.p)+'</span><span>'+esc(c.dt.replace('T',' '))+'</span><span>'+dur(c.dur)+'</span>'+stars(c.imp,c.why)+pin+'</header>'
+   +'<p class="one">'+hl(c.one)+'</p><div class="grid">'+blk('주요내용',c.main)+blk('내가 한 말',c.me)+blk(esc(c.p),c.you)+blk('할 일',c.todo,' todo')+blk('숫자정보',c.num)+'</div>'
+   +'<details><summary>통화 원문 보기</summary><pre>'+hl(c.tr)+'</pre></details></article>';
+}
+function render(){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===st.mode));
+  ['q','period','imp','sort'].forEach(k=>$(k).value=st[k]);$('todo').checked=st.todo;$('kept').checked=st.kept;
+  const F=filtered();
+  // 왼쪽 목록
+  const lq=$('lq').value.trim();let items=[];
+  if(st.mode==='person'){const m={};F.forEach(c=>{(m[c.p]=m[c.p]||[]).push(c)});
+    items=Object.entries(m).map(([k,v])=>({k,label:k,last:v.reduce((a,b)=>a.dt>b.dt?a:b).dt,hi:v.filter(x=>x.imp>=4).length})).map(i=>Object.assign(i,{sub:m[i.k].length+'건 · 최근 '+day(i.last)}))
+      .sort((a,b)=>b.last.localeCompare(a.last));}
+  else if(st.mode==='date'){const m={};F.forEach(c=>{(m[day(c.dt)]=m[day(c.dt)]||[]).push(c)});
+    items=Object.entries(m).map(([k,v])=>({k,label:dayLabel(k),sub:v.length+'건 · '+[...new Set(v.map(x=>x.p))].slice(0,3).join(', '),hi:v.filter(x=>x.imp>=4).length})).sort((a,b)=>b.k.localeCompare(a.k));}
+  if(st.mode!=='all'&&st.sel&&!items.some(i=>i.k===st.sel))st.sel='';
+  $('lq').style.display=st.mode==='all'?'none':'';
+  $('list').innerHTML=st.mode==='all'?'':('<a data-k="" class="'+(st.sel?'':'on')+'"><span><b>전체</b><small>'+F.length+'건</small></span></a>'
+    +items.filter(i=>!lq||i.label.includes(lq)).map(i=>'<a data-k="'+esc(i.k)+'" class="'+(i.k===st.sel?'on':'')+'"><span><b>'+esc(i.label)+'</b><small>'+esc(i.sub)+'</small></span>'+(i.hi?'<span class="dot">중요 '+i.hi+'</span>':'')+'</a>').join(''));
+  // 오른쪽 카드
+  let show=F,title='전체 통화';
+  if(st.mode==='person'&&st.sel){show=F.filter(c=>c.p===st.sel);title=st.sel}
+  if(st.mode==='date'&&st.sel){show=F.filter(c=>day(c.dt)===st.sel);title=dayLabel(st.sel)}
+  show=sorted(show);
+  let html='<h2>'+esc(title)+'<span class="cnt">'+show.length+'건</span></h2>';
+  if(!show.length)html+='<div class="empty">조건에 맞는 통화가 없어요</div>';
+  else if(st.mode==='date'&&!st.sel&&(st.sort==='new'||st.sort==='old')){let g='';show.forEach(c=>{if(day(c.dt)!==g){g=day(c.dt);html+='<div class="grp">'+dayLabel(g)+'</div>'}html+=card(c)})}
+  else if(st.mode==='person'&&!st.sel&&(st.sort==='new'||st.sort==='old')){const order=[...new Set(show.map(c=>c.p))];order.forEach(p=>{html+='<div class="grp">'+esc(p)+'</div>';show.filter(c=>c.p===p).forEach(c=>html+=card(c))})}
+  else html+=show.map(card).join('');
+  $('out').innerHTML=html;save();
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{st.mode=b.dataset.m;st.sel='';render()});
+$('list').onclick=e=>{const a=e.target.closest('a');if(a){st.sel=a.dataset.k;render();$('out').scrollIntoView()}};
+$('out').onclick=e=>{
+  const pb=e.target.closest('.pin');
+  if(pb){if(!CAN_PIN||pb.dataset.busy)return;const id=pb.dataset.id,on=!K.has(id);
+    if(!on&&!confirm('중요 보관을 해제할까요?\n(이미 PC 보관 폴더에 복사된 파일은 지워지지 않아요)'))return;
+    pb.dataset.busy=1;pb.textContent='저장 중...';
+    google.script.run.withSuccessHandler(list=>{K=new Set(list);render()})
+      .withFailureHandler(err=>{alert('저장하지 못했어요: '+(err&&err.message||err));render()}).toggleKeep(id,on);
+    return}
+  const w=e.target.closest('.who');if(w){st.mode='person';st.sel=w.dataset.p;render()}};
+$('lq').oninput=render;
+let tm;$('q').oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{st.q=e.target.value;render()},200)};
+['period','imp','sort'].forEach(k=>$(k).onchange=e=>{st[k]=e.target.value;render()});
+$('todo').onchange=e=>{st.todo=e.target.checked;render()};
+$('kept').onchange=e=>{st.kept=e.target.checked;render()};
+$('reset').onclick=()=>{Object.assign(st,{sel:'',q:'',period:'0',imp:'1',todo:false,kept:false,sort:'new'});$('lq').value='';render()};
+render();
+</script></body></html>

@@ -1,0 +1,88 @@
+name: 설치파일 만들기
+
+# 릴리스를 발행하면 설치파일을 만들어 그 릴리스에 올려요.
+# Actions 탭에서 [Run workflow]로 직접 돌리면 시험용 설치파일을 만들어요(Artifacts에서 받기).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 버전 정하기
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "release") { $v = "${{ github.ref_name }}".TrimStart("v") }
+          else { $v = "0.0.${{ github.run_number }}" }
+          "VERSION = `"$v`"" | Out-File -Encoding utf8 src/version.py
+          "APP_VERSION=$v" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "버전: $v"
+
+      - name: 부품 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: exe 만들기 (PyInstaller)
+        run: >
+          pyinstaller --noconfirm --clean --windowed
+          --name CallSummary --icon assets/icon.ico --paths src
+          --collect-all faster_whisper --collect-all ctranslate2
+          --collect-all av --collect-all onnxruntime
+          --hidden-import pystray._win32
+          src/app.py
+
+      - name: 자체 점검 (묶인 부품이 제대로 동작하는지)
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "selftest.json"
+          $p = Start-Process -FilePath "dist\CallSummary\CallSummary.exe" -ArgumentList "--selftest", "`"$out`"" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out -Encoding utf8 } else { Write-Host "selftest.json 없음" }
+          if ($p.ExitCode -ne 0) { throw "자체 점검 실패 (exit $($p.ExitCode))" }
+
+      - name: Inno Setup 준비
+        shell: pwsh
+        run: |
+          $inno = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (-not (Test-Path "$inno\ISCC.exe")) { choco install innosetup -y --no-progress }
+          $dst = "installer\Korean.isl"
+          if (Test-Path "$inno\Languages\Korean.isl") { Copy-Item "$inno\Languages\Korean.isl" $dst }
+          else {
+            foreach ($u in @(
+              "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Korean.isl",
+              "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Korean.isl")) {
+              try { Invoke-WebRequest $u -OutFile $dst -ErrorAction Stop; break } catch { }
+            }
+            if (-not (Test-Path $dst)) { Copy-Item "$inno\Default.isl" $dst; Write-Host "한국어 설치화면 파일이 없어 영어로 만들어요" }
+          }
+
+      - name: 설치파일 만들기 (Inno Setup)
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:APP_VERSION" installer\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup 실패" }
+          Get-ChildItem installer_output
+
+      - name: 결과 보관 (Actions 실행 화면의 Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CallSummary-Setup-${{ env.APP_VERSION }}
+          path: installer_output/*.exe
+
+      - name: 릴리스에 설치파일 올리기
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer_output/*.exe
